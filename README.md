@@ -5,8 +5,6 @@ Keeps your running Docker containers up to date: it pulls fresh images on a sche
 [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/bilyboy785/docker-image-updater/ci.yml)](https://github.com/bilyboy785/docker-image-updater/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/bilyboy785/docker-image-updater)](https://github.com/bilyboy785/docker-image-updater/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/ghcr.io-docker--image--updater-informational)](https://github.com/bilyboy785/docker-image-updater/pkgs/container/docker-image-updater)
-[![Image size](https://ghcr-badge.egpl.dev/bilyboy785/docker-image-updater/size)](https://github.com/bilyboy785/docker-image-updater/pkgs/container/docker-image-updater)
 
 ## Features
 
@@ -37,7 +35,7 @@ docker run -d --name docker-image-updater --restart unless-stopped --stop-timeou
   -v updater-data:/data \
   -e CHECK_INTERVAL_MINUTES=60 \
   -e STATE_FILE=/data/state.json \
-  ghcr.io/bilyboy785/docker-image-updater:latest
+  registry.bldwebagency.fr/docker-image-updater:latest
 ```
 
 With Docker Compose:
@@ -45,7 +43,7 @@ With Docker Compose:
 ```yaml
 services:
   docker-image-updater:
-    image: ghcr.io/bilyboy785/docker-image-updater:latest
+    image: registry.bldwebagency.fr/docker-image-updater:latest
     restart: unless-stopped
     stop_grace_period: 90s   # the update in progress (a rollback takes up to about 60 s) and the notification flush (up to 10 s) must fit (docker stop waits 10 s by default)
     volumes:
@@ -194,7 +192,7 @@ docker run -d --name docker-image-updater --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /path/to/dockerconfig:/config:ro \
   -e DOCKER_CONFIG=/config \
-  ghcr.io/bilyboy785/docker-image-updater:latest
+  registry.bldwebagency.fr/docker-image-updater:latest
 ```
 
 Example `config.json`, with an entry for GitHub Container Registry and one for Docker Hub:
@@ -269,7 +267,7 @@ services:
     labels:
       docker-image-updater.window: "22:00-24:00,00:00-02:00,12:00-13:00"   # several ranges; 24:00 is allowed as an end
   updater:
-    image: ghcr.io/bilyboy785/docker-image-updater:latest
+    image: registry.bldwebagency.fr/docker-image-updater:latest
     environment:
       TZ: Europe/Paris   # windows are evaluated in this zone, UTC when unset
 ```
@@ -381,7 +379,7 @@ The image `HEALTHCHECK` reads environment variables only, never command-line fla
 ```yaml
 services:
   docker-image-updater:
-    image: ghcr.io/bilyboy785/docker-image-updater:latest
+    image: registry.bldwebagency.fr/docker-image-updater:latest
     command: ["-web", "true", "-web-addr", ":9090"]
     healthcheck:
       test: ["CMD", "/docker-image-updater", "-healthcheck", "-web", "true", "-web-addr", ":9090"]
@@ -477,28 +475,6 @@ The token is compared in constant time and is never logged. Unlike the dashboard
 - Keep the web port private (see above).
 - `POST /api/update` is the only endpoint protected by a credential, and it can make the updater recreate containers: treat `UPDATE_API_TOKEN` like a deployment secret.
 
-### Verifying images
-
-Release images are signed with [cosign](https://github.com/sigstore/cosign) (keyless, through GitHub's OIDC identity) and ship with a build provenance and an SBOM. Signing starts with v1.2.0: images up to and including v1.1.0 are not signed.
-
-Verify the signature of a tag (the image tags have no `v` prefix; replace `1.2.0` with the version you run):
-
-```bash
-cosign verify \
-  --certificate-identity-regexp '^https://github\.com/bilyboy785/docker-image-updater/\.github/workflows/release\.yml@refs/tags/.*$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/bilyboy785/docker-image-updater:1.2.0
-```
-
-The signature is attached to the image digest, so it is valid for every tag that points to it. Pin the digest in your Compose file if you want the exact image you verified.
-
-The provenance and the SBOM are attached by BuildKit as attestations of the image index (they are not cosign attestations, so `cosign verify-attestation` and `cosign download sbom` do not apply). Inspect them with:
-
-```bash
-docker buildx imagetools inspect ghcr.io/bilyboy785/docker-image-updater:1.2.0 --format '{{ json .SBOM }}'
-docker buildx imagetools inspect ghcr.io/bilyboy785/docker-image-updater:1.2.0 --format '{{ json .Provenance }}'
-```
-
 The Dockerfile base image and every GitHub Action are pinned by digest or commit SHA, and Dependabot proposes weekly updates for them. CI also runs [govulncheck](https://go.dev/doc/security/vuln/) on every push to `main` and every pull request.
 
 ## Limitations
@@ -539,9 +515,9 @@ Layout:
 - `internal/web`: dashboard and API.
 - `test`: integration test.
 
-Every pull request runs the tests, the vulnerability scan and the quality checks. To release, push a `v*` tag on a merged pull request (`git tag v1.0.0 && git push origin v1.0.0`): the Release workflow checks that the pull request was green, then builds and pushes the multi-arch image to `ghcr.io` (signed, with provenance and SBOM) and to the private registry `registry.bldwebagency.fr/docker-image-updater`, and creates the GitHub release. Pre-releases (for example `v1.1.0-rc1`) do not update `latest`.
+Every pull request runs the tests, the vulnerability scan and the quality checks. To release, push a `v*` tag on a merged pull request (`git tag v1.0.0 && git push origin v1.0.0`): the Release workflow checks that the pull request was green, then builds and pushes the multi-arch image to `registry.bldwebagency.fr/docker-image-updater` (version and `latest`) and creates the GitHub release. Pre-releases (for example `v1.1.0-rc1`) do not update `latest`. Images are no longer published to `ghcr.io`.
 
-`./scripts/publish.sh` builds and pushes to the private registry from a workstation: emergency fallback only.
+`./scripts/publish.sh` builds and pushes from a workstation: emergency fallback only.
 
 ## License
 
