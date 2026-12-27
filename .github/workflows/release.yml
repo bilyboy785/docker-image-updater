@@ -1,22 +1,39 @@
 name: Release
 
-# Publishing a GitHub release builds and pushes the multi-arch image to GHCR.
+# A v* tag builds and pushes the multi-arch image to GHCR and the private registry, then creates the GitHub release.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
 
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    steps:
+      - name: The pull request of this commit has green checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          pr_sha=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty')
+          [ -n "$pr_sha" ] || { echo "No pull request for $GITHUB_SHA: release refused"; exit 1; }
+          ok=$(gh api "repos/$REPO/commits/$pr_sha/check-runs" --paginate \
+            --jq '.check_runs[] | select(.conclusion == "success") | .name')
+          for job in tests audit quality; do
+            grep -qx "$job" <<<"$ok" || { echo "Check $job not green on $pr_sha: release refused"; exit 1; }
+          done
 
   publish:
     runs-on: ubuntu-latest
-    needs: ci
+    needs: verify
     permissions:
-      contents: read
+      contents: write # GitHub release
       packages: write
       id-token: write # keyless cosign signing (OIDC)
     steps:
@@ -30,13 +47,20 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ secrets.REGISTRY_URL }}
+          username: ${{ secrets.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
           # Also annotate the multi-arch index: GitHub Packages reads the description from there.
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
-          images: ${{ env.IMAGE }}
+          images: |
+            ${{ env.IMAGE }}
+            ${{ secrets.REGISTRY_URL }}/${{ github.event.repository.name }}
           # Without this the description label would come from the (possibly empty) repository
           # description and override the one set in the Dockerfile.
           labels: |
@@ -45,22 +69,21 @@ jobs:
           annotations: |
             org.opencontainers.image.title=docker-image-updater
             org.opencontainers.image.description=Automatically updates running Docker containers when a newer image is available, with health-gated rollback, Telegram notifications and a status dashboard
-          # `latest`, `major` and `major.minor` only for stable releases: never for a release marked
-          # as a pre-release on GitHub, nor for a tag with a suffix (-rc.1, -beta, ...).
+          # `latest`, `major` and `major.minor` only for stable releases: never for a tag with a suffix (-rc.1, -beta, ...).
           # The exact version tag is always published.
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
-            type=semver,pattern={{major}},enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ github.event.release.tag_name }}
+          build-args: VERSION=${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
@@ -85,3 +108,10 @@ jobs:
             --certificate-identity-regexp "^https://github\.com/${repo_re}/\.github/workflows/release\.yml@refs/tags/.*$" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${IMAGE}@${DIGEST}"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--generate-notes --verify-tag)
+          [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"

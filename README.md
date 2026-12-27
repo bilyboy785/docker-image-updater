@@ -539,9 +539,9 @@ Layout:
 - `internal/web`: dashboard and API.
 - `test`: integration test.
 
-Every push to `main` and every pull request runs the unit and integration tests. To release, publish a GitHub release for a `v*` tag (for example `gh release create v1.0.0 --generate-notes`): the Release workflow re-runs the tests, then builds and pushes the multi-arch image to `ghcr.io`, signs it and attaches its provenance and SBOM. Pre-releases (for example `v1.1.0-rc1`) do not update `latest`.
+Every pull request runs the tests, the vulnerability scan and the quality checks. To release, push a `v*` tag on a merged pull request (`git tag v1.0.0 && git push origin v1.0.0`): the Release workflow checks that the pull request was green, then builds and pushes the multi-arch image to `ghcr.io` (signed, with provenance and SBOM) and to the private registry `registry.bldwebagency.fr/docker-image-updater`, and creates the GitHub release. Pre-releases (for example `v1.1.0-rc1`) do not update `latest`.
 
-In parallel, `./scripts/publish.sh` runs the tests locally in Docker, then builds the `linux/amd64` and `linux/arm64` image and pushes it to the private registry `registry.bldwebagency.fr/docker-image-updater` as `latest`, plus the version tag (without the `v` prefix) when HEAD is on a `v*` tag.
+`./scripts/publish.sh` builds and pushes to the private registry from a workstation: emergency fallback only.
 
 ## License
 

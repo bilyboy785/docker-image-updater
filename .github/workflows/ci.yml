@@ -1,9 +1,8 @@
 name: CI
 
-# Pull requests run the checks once. The Release workflow reuses this file (workflow_call).
+# Pull requests run the checks once.
 on:
   pull_request:
-  workflow_call:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
