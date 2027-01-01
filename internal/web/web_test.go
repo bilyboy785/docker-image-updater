@@ -428,3 +428,24 @@ func TestPageRestoresFocusAfterAScan(t *testing.T) {
 		}
 	}
 }
+
+func TestWithoutUIServesOnlyUpdateAndHealth(t *testing.T) {
+	h := Handler(func() stats.Snapshot { return stats.Snapshot{} }, func(ScanRequest) ScanResult { return ScanResult{} }, WithoutUI())
+	for _, c := range []struct {
+		method, path string
+		want         int
+	}{
+		{"GET", "/", 404},
+		{"GET", "/api/stats", 404},
+		{"GET", "/metrics", 404},
+		{"POST", "/api/scan", 404},
+		{"GET", "/healthz", 200},
+		{"POST", "/api/update", 501}, // registered: 501 only because no update API was given
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
+		if rec.Code != c.want {
+			t.Errorf("%s %s: got %d, want %d", c.method, c.path, rec.Code, c.want)
+		}
+	}
+}

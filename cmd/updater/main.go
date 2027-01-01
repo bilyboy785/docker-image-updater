@@ -90,6 +90,9 @@ func main() {
 
 	if cfg.WebEnabled {
 		webOpts := []web.Option{web.WithHealth(cfg.Interval)}
+		if !cfg.WebUIEnabled {
+			webOpts = append(webOpts, web.WithoutUI())
+		}
 		if cfg.UpdateToken != "" {
 			webOpts = append(webOpts, web.WithUpdateAPI(cfg.UpdateToken, web.UpdateAPI{
 				Containers: u.ContainersOfImage,
