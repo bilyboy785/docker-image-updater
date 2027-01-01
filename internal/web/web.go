@@ -94,6 +94,7 @@ func sameOrigin(r *http.Request) bool {
 type Option func(*options)
 
 type options struct {
+	noUI     bool
 	now      func() time.Time
 	interval time.Duration // scan interval used by the /healthz staleness rule; 0 disables the rule
 
@@ -111,6 +112,11 @@ func WithHealth(interval time.Duration) Option {
 // staleSlack covers the 30 minute image pull timeout of the scan in progress, and then some.
 const staleSlack = 35 * time.Minute
 
+// WithoutUI only serves POST /api/update and /healthz (needed by the image HEALTHCHECK).
+func WithoutUI() Option {
+	return func(o *options) { o.noUI = true }
+}
+
 // WithClock sets the clock used for time-dependent output (default time.Now).
 func WithClock(now func() time.Time) Option {
 	return func(o *options) { o.now = now }
@@ -126,6 +132,20 @@ func Handler(snap func() stats.Snapshot, trigger func(ScanRequest) ScanResult, o
 		opt(&o)
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/update", o.handleUpdate)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		if msg := o.staleness(snap(), o.now()); msg != "" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(msg))
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+	if o.noUI {
+		return mux
+	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", csp)
@@ -206,17 +226,6 @@ func Handler(snap func() stats.Snapshot, trigger func(ScanRequest) ScanResult, o
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
 			writeError(w, http.StatusTooManyRequests, "last scan started too recently, retry later")
 		}
-	})
-	mux.HandleFunc("POST /api/update", o.handleUpdate)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		if msg := o.staleness(snap(), o.now()); msg != "" {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(msg))
-			return
-		}
-		w.Write([]byte("ok"))
 	})
 	return mux
 }

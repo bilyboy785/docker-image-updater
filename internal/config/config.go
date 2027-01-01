@@ -17,6 +17,7 @@ type Config struct {
 	TelegramChat  string        // Telegram chat ID
 	DryRun        bool          // only notify, never recreate containers
 	WebEnabled    bool          // serve the statistics page
+	WebUIEnabled  bool          // serve the page, its API and the metrics
 	WebAddr       string        // listen address of the web server
 	StateFile     string        // statistics persistence file; empty disables persistence
 	Socket        string        // Docker socket path
@@ -44,6 +45,7 @@ const maxHealthWaitSeconds = 600
 // flags holds the parsed values of every setting, before validation.
 type flags struct {
 	interval, token, chat, dry, web, addr, state, sock, dockerCfg, healthWait, cleanup *string
+	webUI                                                                              *string
 	hostName, updateToken                                                              *string
 	healthcheck                                                                        *bool
 }
@@ -58,6 +60,7 @@ func newFlagSet(getenv func(string) string) (*flag.FlagSet, flags) {
 		chat:        fs.String("telegram-chat", getenv("TELEGRAM_CHAT_ID"), "Telegram chat ID (env TELEGRAM_CHAT_ID)"),
 		dry:         fs.String("dry-run", envOr(getenv, "DRY_RUN", "false"), "only notify, never recreate containers (env DRY_RUN)"),
 		web:         fs.String("web", envOr(getenv, "WEB_ENABLED", "false"), "enable the stats web server (env WEB_ENABLED)"),
+		webUI:       fs.String("web-ui", envOr(getenv, "WEB_UI_ENABLED", "true"), "serve the statistics page, its API and the metrics; false leaves only /api/update and /healthz (env WEB_UI_ENABLED)"),
 		addr:        fs.String("web-addr", envOr(getenv, "WEB_ADDR", ":8080"), "web server listen address (env WEB_ADDR)"),
 		state:       fs.String("state-file", getenv("STATE_FILE"), "file used to persist statistics (env STATE_FILE)"),
 		sock:        fs.String("socket", envOr(getenv, "DOCKER_SOCKET", "/var/run/docker.sock"), "Docker socket path (env DOCKER_SOCKET)"),
@@ -105,6 +108,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid WEB_ENABLED %q", *web)
 	}
+	webUI, err := strconv.ParseBool(*f.webUI)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid WEB_UI_ENABLED %q", *f.webUI)
+	}
 	cleanupImages, err := strconv.ParseBool(*cleanup)
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid CLEANUP_IMAGES %q", *cleanup)
@@ -125,6 +132,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		TelegramChat:  *chat,
 		DryRun:        dryRun,
 		WebEnabled:    webEnabled,
+		WebUIEnabled:  webUI,
 		WebAddr:       *addr,
 		StateFile:     *state,
 		Socket:        *sock,

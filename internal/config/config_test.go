@@ -48,7 +48,7 @@ func TestFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{5 * time.Minute, "tok", "42", true, true, "127.0.0.1:9000", "/data/state.json", "/tmp/d.sock", "/config", true, "", 45 * time.Second, false, ""}
+	want := Config{5 * time.Minute, "tok", "42", true, true, true, "127.0.0.1:9000", "/data/state.json", "/tmp/d.sock", "/config", true, "", 45 * time.Second, false, ""}
 	if c != want {
 		t.Fatalf("got %+v want %+v", c, want)
 	}
@@ -201,5 +201,23 @@ func TestUsageMentionsTheUpdateToken(t *testing.T) {
 	u := Usage()
 	if !strings.Contains(u, "-update-token") || !strings.Contains(u, "UPDATE_API_TOKEN") {
 		t.Fatal(u)
+	}
+}
+
+func TestWebUIToggle(t *testing.T) {
+	c, err := Load(nil, env(map[string]string{}))
+	if err != nil || !c.WebUIEnabled {
+		t.Fatalf("enabled by default: %v %+v", err, c)
+	}
+	c, err = Load(nil, env(map[string]string{"WEB_UI_ENABLED": "false"}))
+	if err != nil || c.WebUIEnabled {
+		t.Fatalf("env: %v %+v", err, c)
+	}
+	c, err = Load([]string{"-web-ui", "true"}, env(map[string]string{"WEB_UI_ENABLED": "false"}))
+	if err != nil || !c.WebUIEnabled {
+		t.Fatalf("flag wins: %v %+v", err, c)
+	}
+	if _, err := Load(nil, env(map[string]string{"WEB_UI_ENABLED": "nope"})); err == nil || !strings.Contains(err.Error(), "WEB_UI_ENABLED") {
+		t.Fatalf("invalid value: %v", err)
 	}
 }

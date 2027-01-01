@@ -74,6 +74,7 @@ Every setting can be given as an environment variable or as a command-line flag.
 | `TELEGRAM_CHAT_ID`       | `-telegram-chat`   | empty                   | Telegram chat ID. Must be set together with the token. |
 | `DRY_RUN`                | `-dry-run`         | `false`                 | Only notify about available updates, never recreate containers. |
 | `WEB_ENABLED`            | `-web`             | `false`                 | Enable the statistics web server. |
+| `WEB_UI_ENABLED`         | `-web-ui`          | `true`                  | Serve the page, `/api/stats`, `/metrics` and `/api/scan`. `false` leaves only `POST /api/update` and `/healthz`. Needs `WEB_ENABLED=true`. |
 | `WEB_ADDR`               | `-web-addr`        | `:8080`                 | Listen address of the web server. |
 | `STATE_FILE`             | `-state-file`      | empty                   | File used to persist statistics across restarts. Statistics are not persisted when empty. |
 | `HOST_NAME`              | `-host-name`       | empty                   | Host name shown in the title of notifications, lowercased. Use it to get the full FQDN. When empty, the name reported by the Docker daemon is used. |
@@ -319,6 +320,8 @@ Set `WEB_ENABLED=true` to start a small web server (address set by `WEB_ADDR`, `
 | `/metrics`    | Prometheus metrics (see [Metrics](#metrics)). |
 | `/healthz`    | `200 ok` while the scan loop is alive, `503 stale: ...` otherwise (see [Health endpoint and image healthcheck](#health-endpoint-and-image-healthcheck)). |
 | `POST /api/scan` | Starts an immediate scan, of every container or of one (`?container=<name>`, see below). |
+
+To expose the update API without the dashboard, set `WEB_UI_ENABLED=false`: only `POST /api/update` and `/healthz` are served, and every other route answers `404` (including `/metrics`).
 
 ### Container list
 
